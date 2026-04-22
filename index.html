@@ -1,0 +1,1188 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>TNB frame — ride with indicators</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+  <style>
+    :root {
+      --t-col: #2E66F2;
+      --n-col: #20A050;
+      --b-col: #E03030;
+      --mut: #b8b8b8;
+    }
+
+    html,
+    body {
+      margin: 0;
+      height: 100%;
+      background: #fff;
+      color: #000;
+      font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace;
+    }
+
+    #bar {
+      position: sticky;
+      top: 0;
+      z-index: 3;
+      background: #fff;
+      border-bottom: 1px solid #000;
+      padding: 8px 10px;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    #bar .s {
+      color: var(--mut);
+      margin: 0 2px;
+    }
+
+    #bar .l {
+      color: #555;
+    }
+
+    #bar button {
+      font: inherit;
+      background: #fff;
+      color: #000;
+      border: 1px solid #000;
+      padding: 3px 9px;
+      cursor: pointer;
+    }
+
+    #bar button.on {
+      background: #000;
+      color: #fff;
+    }
+
+    #bar input[type=range] {
+      width: 90px;
+    }
+
+    #s3 {
+      width: 100%;
+      height: calc(100vh - 44px);
+      cursor: grab;
+      display: block;
+    }
+
+    #s2 {
+      display: none;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      padding: 10px;
+      box-sizing: border-box;
+      width: 100%;
+      height: calc(100vh - 44px);
+    }
+
+    #s2 .p {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-height: 0;
+    }
+
+    #s2 canvas {
+      width: 100%;
+      flex: 1;
+      display: block;
+      border: 1px solid #ddd;
+    }
+
+    .cap {
+      font-size: 11px;
+      color: #555;
+      text-align: center;
+    }
+
+    #hud {
+      position: fixed;
+      left: 10px;
+      bottom: 10px;
+      z-index: 2;
+      pointer-events: none;
+      background: rgba(255, 255, 255, 0.92);
+      padding: 8px 10px;
+      border: 1px solid #000;
+      font-size: 12px;
+      display: none;
+      min-width: 200px;
+    }
+
+    #hud .row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 1px 0;
+    }
+
+    #hud .big {
+      font-size: 18px;
+      font-weight: bold;
+    }
+
+    #legend {
+      position: fixed;
+      right: 10px;
+      bottom: 10px;
+      z-index: 2;
+      pointer-events: none;
+      background: rgba(255, 255, 255, 0.92);
+      padding: 6px 8px;
+      border: 1px solid #000;
+      font-size: 11px;
+    }
+
+    #legend .sw {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      margin-right: 4px;
+      vertical-align: -1px;
+      border: 1px solid #0003;
+    }
+
+    #mathBackdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.2);
+      display: none;
+      z-index: 4;
+    }
+
+    #mathPanel {
+      position: fixed;
+      right: 10px;
+      top: 54px;
+      width: 360px;
+      max-height: calc(100vh - 130px);
+      background: #fff;
+      border: 1px solid #000;
+      padding: 12px 14px;
+      overflow-y: auto;
+      display: none;
+      z-index: 5;
+      box-sizing: border-box;
+    }
+
+    #mathPanel .mp-close {
+      position: absolute;
+      top: 6px;
+      right: 8px;
+      background: #fff;
+      color: #000;
+      border: 1px solid #000;
+      width: 22px;
+      height: 22px;
+      line-height: 18px;
+      text-align: center;
+      cursor: pointer;
+      font: inherit;
+      padding: 0;
+    }
+
+    #mathPanel .mp-close:hover {
+      background: #000;
+      color: #fff;
+    }
+
+    #mathPanel h3 {
+      margin: 0 0 6px;
+      font-size: 11px;
+      font-weight: normal;
+      text-transform: uppercase;
+      color: #666;
+      letter-spacing: 0.08em;
+      border-bottom: 1px solid #000;
+      padding-bottom: 3px;
+    }
+
+    #mathPanel .mp-section {
+      margin-bottom: 14px;
+    }
+
+    #mathPanel .eq {
+      margin: 6px 0;
+      text-align: center;
+      font-size: 14px;
+    }
+
+    #mathPanel .note {
+      font-size: 11px;
+      color: #666;
+      margin: 4px 0;
+    }
+
+    #mathPanel .live {
+      margin: 2px 0;
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    #mathPanel .live b {
+      font-weight: bold;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="bar">
+    <span class="l">view</span>
+    <button id="m3" class="on">3D</button>
+    <button id="m2">2D</button>
+    <span class="s">│</span>
+    <span class="l">curve</span>
+    <span id="curveBtns"></span>
+    <span class="s">│</span>
+    <span class="l">camera</span>
+    <button id="ve" class="on">free</button>
+    <button id="vp">POV (ride)</button>
+    <button id="wl" class="on">walls</button>
+    <span class="s">│</span>
+    <button id="pp">pause</button>
+    <span class="l">speed</span>
+    <input type="range" id="sp" min="0.1" max="3" step="0.1" value="1">
+    <span class="s">│</span>
+    <button id="mm">math</button>
+    <span class="s">│</span>
+    <span id="tv" class="l">t = 0.00 &nbsp; κ = 0.000</span>
+  </div>
+
+  <canvas id="s3"></canvas>
+  <div id="s2">
+    <div class="p"><canvas id="cxy"></canvas>
+      <div class="cap">top-down (x, y)</div>
+    </div>
+    <div class="p"><canvas id="cxz"></canvas>
+      <div class="cap">side (x, z)</div>
+    </div>
+    <div class="p"><canvas id="ctn"></canvas>
+      <div class="cap">osculating T–N plane</div>
+    </div>
+  </div>
+
+  <div id="hud">
+    <div class="row"><span>speed |v|</span><span class="big" id="h_v">0.00</span></div>
+    <div class="row"><span>t</span><span id="h_t">0.00</span></div>
+    <div class="row"><span>arc s</span><span id="h_s">0.00</span></div>
+    <div class="row"><span>κ curvature</span><span id="h_k">0.000</span></div>
+    <div class="row"><span>next marker</span><span id="h_n">–</span></div>
+  </div>
+
+  <div id="legend">
+    <span class="sw" style="background:var(--t-col)"></span>T tangent &nbsp;
+    <span class="sw" style="background:var(--n-col)"></span>N normal &nbsp;
+    <span class="sw" style="background:var(--b-col)"></span>B binormal
+    <div style="margin-top:4px; color:#555;">drag to look / orbit</div>
+  </div>
+
+  <div id="mathBackdrop"></div>
+  <div id="mathPanel">
+    <button class="mp-close" id="mp-close" aria-label="close">×</button>
+    <div class="mp-section">
+      <h3>Frenet–Serret frame</h3>
+      <div class="eq" id="eq-T"></div>
+      <div class="eq" id="eq-B"></div>
+      <div class="eq" id="eq-N"></div>
+      <div class="eq" id="eq-K"></div>
+      <div class="eq" id="eq-S"></div>
+    </div>
+    <div class="mp-section">
+      <h3>Curve: <span id="mp-name" style="text-transform:none; color:#000;"></span></h3>
+      <div class="eq" id="eq-r"></div>
+      <div class="eq" id="eq-dr"></div>
+      <div class="eq" id="eq-ddr"></div>
+      <div class="note" id="mp-note"></div>
+    </div>
+    <div class="mp-section">
+      <h3>Live values</h3>
+      <div class="live"><span>t</span><b id="mp-t">0.00</b></div>
+      <div class="live"><span>|v| (speed)</span><b id="mp-v">0.00</b></div>
+      <div class="live"><span>s(t) (arc length)</span><b id="mp-s">0.00</b></div>
+      <div class="live"><span>κ (curvature)</span><b id="mp-k">0.000</b></div>
+      <div class="live"><span>T</span><b id="mp-vT">(–)</b></div>
+      <div class="live"><span>N</span><b id="mp-vN">(–)</b></div>
+      <div class="live"><span>B</span><b id="mp-vB">(–)</b></div>
+    </div>
+    <div
+      style="margin-top:14px; border-top:1px solid #000; padding-top:10px; display:flex; align-items:center; gap:10px;">
+      <a href="https://tan-vectors.web.app" target="_blank" rel="noopener" title="tan-vectors.web.app"
+        style="flex-shrink:0; display:inline-block; border:1px solid #000; padding:2px; line-height:0;">
+        <img
+          src="https://api.qrserver.com/v1/create-qr-code/?size=80x80&data=https%3A%2F%2Ftan-vectors.web.app&bgcolor=ffffff&color=000000&margin=2"
+          alt="QR: tan-vectors.web.app" width="80" height="80">
+      </a>
+      <div style="display:flex; flex-direction:column; gap:3px;">
+        <div style="font-size:11px; color:#555; letter-spacing:0.04em;">Linear Algebra</div>
+        <div style="font-size:10px; color:#555; letter-spacing:0.04em;">made with ♥ by <b style="color:#000;">Saleh
+            Waleed</b></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+  <script>
+    (function () {
+      // ======================================================================
+      // CONSTANTS
+      // ======================================================================
+      const COLORS = {
+        FG: 0x000000, MUT: 0xcccccc,
+        T: 0x2E66F2, N: 0x20A050, B: 0xE03030,
+        T_CSS: '#2E66F2', N_CSS: '#20A050', B_CSS: '#E03030',
+        FG_CSS: '#000', MUT_CSS: '#bbb'
+      };
+
+      // ======================================================================
+      // MODULE: Vec — 3D vector ops
+      // ======================================================================
+      const Vec = {
+        sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+        cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+        mag: v => Math.hypot(v[0], v[1], v[2]),
+        unit(v) { const m = this.mag(v); return m > 1e-10 ? [v[0] / m, v[1] / m, v[2] / m] : [0, 0, 0]; },
+        three: v => new THREE.Vector3(v[0], v[1], v[2])
+      };
+
+      // ======================================================================
+      // MODULE: Diff — numerical derivatives (fallback when curve omits dr/ddr)
+      // ======================================================================
+      const Diff = {
+        h: 1e-4,
+        dr(r, t) {
+          const a = r(t + this.h), b = r(t - this.h), inv = 1 / (2 * this.h);
+          return [(a[0] - b[0]) * inv, (a[1] - b[1]) * inv, (a[2] - b[2]) * inv];
+        },
+        ddr(r, t) {
+          const h = this.h, inv = 1 / (h * h);
+          const a = r(t + h), b = r(t), c = r(t - h);
+          return [(a[0] - 2 * b[0] + c[0]) * inv, (a[1] - 2 * b[1] + c[1]) * inv, (a[2] - 2 * b[2] + c[2]) * inv];
+        }
+      };
+
+      // Frenet frame — implements the lecture math:
+      //   T = v / |v|,   B = (v × a) / |v × a|,   N = B × T,   κ = |v × a| / |v|³
+      function frenet(c, t) {
+        const r = c.r(t), v = c.dr(t), a = c.ddr(t);
+        const T = Vec.unit(v);
+        const va = Vec.cross(v, a);
+        let N, B;
+        if (Vec.mag(va) > 1e-8) {
+          B = Vec.unit(va);
+          N = Vec.unit(Vec.cross(B, T));
+        } else {
+          const e = Math.abs(T[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+          N = Vec.unit(Vec.cross(Vec.cross(T, e), T));
+          B = Vec.unit(Vec.cross(T, N));
+        }
+        return { r, T, N, B, k: Vec.mag(va) / Math.pow(Vec.mag(v), 3), vmag: Vec.mag(v) };
+      }
+
+      // ======================================================================
+      // MODULE: Curves — registry; analytical derivatives optional
+      // ======================================================================
+      function defineCurve(def) {
+        const r = def.r;
+        return {
+          key: def.key,
+          label: def.label,
+          r,
+          dr: def.dr || (t => Diff.dr(r, t)),
+          ddr: def.ddr || (t => Diff.ddr(r, t)),
+          range: def.range,
+          tubeR: def.tubeR != null ? def.tubeR : 0.5,
+          tex: def.tex || {}
+        };
+      }
+
+      const CURVES = [
+        defineCurve({
+          key: 'helix', label: 'helix',
+          r: t => [2 * Math.cos(t), 2 * Math.sin(t), 0.4 * t],
+          dr: t => [-2 * Math.sin(t), 2 * Math.cos(t), 0.4],
+          ddr: t => [-2 * Math.cos(t), -2 * Math.sin(t), 0],
+          range: [0, 6 * Math.PI], tubeR: 0.9,
+          tex: {
+            r: "\\mathbf{r}(t) = \\langle 2\\cos t,\\; 2\\sin t,\\; 0.4\\,t \\rangle",
+            dr: "\\mathbf{v}(t) = \\langle -2\\sin t,\\; 2\\cos t,\\; 0.4 \\rangle",
+            ddr: "\\mathbf{a}(t) = \\langle -2\\cos t,\\; -2\\sin t,\\; 0 \\rangle"
+          }
+        }),
+        defineCurve({
+          key: 'circle', label: 'circle',
+          r: t => [2 * Math.cos(t), 2 * Math.sin(t), 0],
+          dr: t => [-2 * Math.sin(t), 2 * Math.cos(t), 0],
+          ddr: t => [-2 * Math.cos(t), -2 * Math.sin(t), 0],
+          range: [0, 2 * Math.PI], tubeR: 0.8,
+          tex: {
+            r: "\\mathbf{r}(t) = \\langle 2\\cos t,\\; 2\\sin t,\\; 0 \\rangle",
+            dr: "\\mathbf{v}(t) = \\langle -2\\sin t,\\; 2\\cos t,\\; 0 \\rangle",
+            ddr: "\\mathbf{a}(t) = \\langle -2\\cos t,\\; -2\\sin t,\\; 0 \\rangle"
+          }
+        }),
+        defineCurve({
+          key: 'parabola', label: 'parabola',
+          r: t => [t, 0.3 * t * t, 0],
+          dr: t => [1, 0.6 * t, 0],
+          ddr: t => [0, 0.6, 0],
+          range: [-3, 3], tubeR: 0.7,
+          tex: {
+            r: "\\mathbf{r}(t) = \\langle t,\\; 0.3\\,t^{2},\\; 0 \\rangle",
+            dr: "\\mathbf{v}(t) = \\langle 1,\\; 0.6\\,t,\\; 0 \\rangle",
+            ddr: "\\mathbf{a}(t) = \\langle 0,\\; 0.6,\\; 0 \\rangle"
+          }
+        }),
+        defineCurve({
+          key: 'trefoil', label: 'trefoil knot',
+          r: t => [
+            (2 + Math.cos(3 * t)) * Math.cos(2 * t),
+            (2 + Math.cos(3 * t)) * Math.sin(2 * t),
+            Math.sin(3 * t)
+          ],
+          range: [0, 2 * Math.PI], tubeR: 0.35,
+          tex: {
+            r: "\\mathbf{r}(t) = \\big\\langle (2+\\cos 3t)\\cos 2t,\\;\\; (2+\\cos 3t)\\sin 2t,\\;\\; \\sin 3t \\big\\rangle",
+            note: "v and a are computed numerically via central differences."
+          }
+        }),
+        defineCurve({
+          key: 'viviani', label: 'Viviani',
+          r: t => [1 + Math.cos(t), Math.sin(t), 2 * Math.sin(t / 2)],
+          range: [0, 4 * Math.PI], tubeR: 0.3,
+          tex: {
+            r: "\\mathbf{r}(t) = \\langle 1+\\cos t,\\;\\; \\sin t,\\;\\; 2\\sin(t/2) \\rangle",
+            dr: "\\mathbf{v}(t) = \\langle -\\sin t,\\;\\; \\cos t,\\;\\; \\cos(t/2) \\rangle",
+            ddr: "\\mathbf{a}(t) = \\langle -\\cos t,\\;\\; -\\sin t,\\;\\; -\\tfrac{1}{2}\\sin(t/2) \\rangle",
+            note: "Intersection of the sphere x^2+y^2+z^2=4 and the cylinder (x-1)^2+y^2=1."
+          }
+        }),
+        defineCurve({
+          key: 'conical', label: 'conical spiral',
+          r: t => [0.15 * t * Math.cos(t), 0.15 * t * Math.sin(t), 0.25 * t],
+          range: [0.1, 8 * Math.PI], tubeR: 0.4,
+          tex: {
+            r: "\\mathbf{r}(t) = \\langle 0.15\\,t\\cos t,\\;\\; 0.15\\,t\\sin t,\\;\\; 0.25\\,t \\rangle",
+            dr: "\\mathbf{v}(t) = \\langle 0.15(\\cos t - t\\sin t),\\;\\; 0.15(\\sin t + t\\cos t),\\;\\; 0.25 \\rangle",
+            ddr: "\\mathbf{a}(t) = \\langle -0.15(2\\sin t + t\\cos t),\\;\\; 0.15(2\\cos t - t\\sin t),\\;\\; 0 \\rangle"
+          }
+        }),
+        defineCurve({
+          key: 'figure8', label: 'figure-8',
+          r: t => [2 * Math.cos(t), 2 * Math.sin(t) * Math.cos(t), Math.sin(t)],
+          range: [0, 2 * Math.PI], tubeR: 0.4,
+          tex: {
+            r: "\\mathbf{r}(t) = \\langle 2\\cos t,\\;\\; 2\\sin t\\cos t,\\;\\; \\sin t \\rangle = \\langle 2\\cos t,\\;\\; \\sin 2t,\\;\\; \\sin t \\rangle",
+            dr: "\\mathbf{v}(t) = \\langle -2\\sin t,\\;\\; 2\\cos 2t,\\;\\; \\cos t \\rangle",
+            ddr: "\\mathbf{a}(t) = \\langle -2\\cos t,\\;\\; -4\\sin 2t,\\;\\; -\\sin t \\rangle"
+          }
+        })
+      ];
+      const CURVE_BY_KEY = Object.fromEntries(CURVES.map(c => [c.key, c]));
+
+      // ======================================================================
+      // MODULE: ArcLen — precompute s(t) = ∫|v|dτ for the active curve
+      // ======================================================================
+      const ArcLen = {
+        table: null,
+        build(c) {
+          const N = 2000;
+          const dt = (c.range[1] - c.range[0]) / N;
+          const ts = new Array(N + 1), ss = new Array(N + 1);
+          ts[0] = c.range[0]; ss[0] = 0;
+          let s = 0;
+          for (let i = 1; i <= N; i++) {
+            const tPrev = c.range[0] + dt * (i - 1);
+            const tNow = c.range[0] + dt * i;
+            s += Vec.mag(c.dr((tPrev + tNow) / 2)) * dt;
+            ts[i] = tNow; ss[i] = s;
+          }
+          this.table = { ts, ss, total: s };
+        },
+        at(t) {
+          const tbl = this.table;
+          if (!tbl) return 0;
+          const { ts, ss } = tbl;
+          if (t <= ts[0]) return 0;
+          if (t >= ts[ts.length - 1]) return ss[ss.length - 1];
+          let lo = 0, hi = ts.length - 1;
+          while (hi - lo > 1) { const m = (lo + hi) >> 1; if (ts[m] <= t) lo = m; else hi = m; }
+          const f = (t - ts[lo]) / (ts[hi] - ts[lo]);
+          return ss[lo] + f * (ss[hi] - ss[lo]);
+        }
+      };
+
+      // ======================================================================
+      // MODULE: State — global animation/UI state
+      // ======================================================================
+      const S = {
+        mode: '3D',
+        curveKey: 'helix',
+        cam: 'free',
+        playing: true,
+        speed: 1,
+        showWalls: true,
+        t: CURVE_BY_KEY.helix.range[0],
+        curve() { return CURVE_BY_KEY[this.curveKey]; }
+      };
+
+      // ======================================================================
+      // MODULE: Scene — renderer, camera, static world (axes + grid)
+      // ======================================================================
+      const Scene = (function () {
+        const canvas = document.getElementById('s3');
+        const scene = new THREE.Scene();
+        const cam = new THREE.PerspectiveCamera(70, 1, 0.01, 500);
+        cam.up.set(0, 0, 1);
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+        renderer.setClearColor(0xffffff, 1);
+        renderer.setPixelRatio(window.devicePixelRatio || 1);
+
+        function line(pts, color) {
+          const g = new THREE.BufferGeometry().setFromPoints(pts.map(Vec.three));
+          return new THREE.Line(g, new THREE.LineBasicMaterial({ color }));
+        }
+        // axes + floor grid
+        scene.add(line([[-6, 0, 0], [6, 0, 0]], COLORS.MUT));
+        scene.add(line([[0, -6, 0], [0, 6, 0]], COLORS.MUT));
+        scene.add(line([[0, 0, -1], [0, 0, 10]], COLORS.MUT));
+        const grid = new THREE.GridHelper(12, 12, COLORS.MUT, COLORS.MUT);
+        grid.rotation.x = -Math.PI / 2;
+        scene.add(grid);
+
+        function resize() {
+          const w = canvas.clientWidth, h = canvas.clientHeight;
+          renderer.setSize(w, h, false);
+          cam.aspect = w / h; cam.updateProjectionMatrix();
+        }
+        function render() { renderer.render(scene, cam); }
+
+        return { canvas, scene, cam, renderer, line, resize, render };
+      })();
+
+      // ======================================================================
+      // MODULE: Env — per-curve environment (line, tube, checkpoint rings)
+      //   Tube + rings toggle with camera mode (hidden in free view).
+      // ======================================================================
+      const Env = (function () {
+        const group = new THREE.Group();
+        Scene.scene.add(group);
+        const markerList = [];
+        let tubeMesh = null;
+        const ringObjs = [];
+
+        function clearGroup(g) {
+          while (g.children.length) {
+            const c = g.children[0];
+            if (c.geometry) c.geometry.dispose();
+            if (c.material) {
+              if (Array.isArray(c.material)) c.material.forEach(m => m.dispose());
+              else c.material.dispose();
+            }
+            g.remove(c);
+          }
+        }
+
+        function tag(text) {
+          const cnv = document.createElement('canvas');
+          cnv.width = 256; cnv.height = 96;
+          const g = cnv.getContext('2d');
+          g.clearRect(0, 0, 256, 96);
+          g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 96);
+          g.strokeStyle = '#000'; g.lineWidth = 3; g.strokeRect(2, 2, 252, 92);
+          g.fillStyle = '#000';
+          g.font = 'bold 48px monospace';
+          g.textAlign = 'center'; g.textBaseline = 'middle';
+          g.fillText(text, 128, 50);
+          const tx = new THREE.CanvasTexture(cnv);
+          tx.minFilter = THREE.LinearFilter;
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, transparent: true }));
+          sp.scale.set(0.9, 0.34, 1);
+          return sp;
+        }
+
+        function rebuild() {
+          clearGroup(group);
+          markerList.length = 0;
+          ringObjs.length = 0;
+          const c = S.curve();
+          ArcLen.build(c);
+
+          // curve line
+          const pts = [];
+          const N = 600;
+          for (let i = 0; i <= N; i++) {
+            const t = c.range[0] + (c.range[1] - c.range[0]) * i / N;
+            pts.push(c.r(t));
+          }
+          group.add(Scene.line(pts, COLORS.FG));
+
+          // tunnel (POV only)
+          const path = new THREE.CatmullRomCurve3(pts.map(Vec.three));
+          const geom = new THREE.TubeGeometry(path, 500, c.tubeR, 10, false);
+          const mat = new THREE.MeshBasicMaterial({
+            color: 0x888888, wireframe: true, transparent: true, opacity: 0.55
+          });
+          tubeMesh = new THREE.Mesh(geom, mat);
+          tubeMesh.visible = (S.cam === 'pov') && S.showWalls;
+          group.add(tubeMesh);
+
+          // checkpoint rings + tags (POV only)
+          const nRings = 10;
+          for (let i = 0; i <= nRings; i++) {
+            const t = c.range[0] + (c.range[1] - c.range[0]) * i / nRings;
+            const f = frenet(c, t);
+            const ringR = c.tubeR;
+            const tor = new THREE.Mesh(
+              new THREE.TorusGeometry(ringR, 0.025, 6, 28),
+              new THREE.MeshBasicMaterial({ color: 0x000000 })
+            );
+            tor.position.set(f.r[0], f.r[1], f.r[2]);
+            tor.quaternion.setFromUnitVectors(
+              new THREE.Vector3(0, 0, 1), Vec.three(f.T)
+            );
+            tor.visible = (S.cam === 'pov') && S.showWalls;
+            group.add(tor);
+            ringObjs.push(tor);
+
+            const lbl = tag('t = ' + t.toFixed(2));
+            lbl.position.set(
+              f.r[0] + f.B[0] * (ringR + 0.5),
+              f.r[1] + f.B[1] * (ringR + 0.5),
+              f.r[2] + f.B[2] * (ringR + 0.5)
+            );
+            lbl.visible = (S.cam === 'pov') && S.showWalls;
+            group.add(lbl);
+            ringObjs.push(lbl);
+
+            markerList.push({ t, s: ArcLen.at(t), pos: [f.r[0], f.r[1], f.r[2]] });
+          }
+        }
+
+        // Walls/rings are visible only when BOTH camera is in POV and the user has
+        // walls toggled on. Either toggle independently flips them off.
+        function applyVisibility() {
+          const vis = (S.cam === 'pov') && S.showWalls;
+          if (tubeMesh) tubeMesh.visible = vis;
+          ringObjs.forEach(o => o.visible = vis);
+        }
+        function setPovVisuals(on) { applyVisibility(); }
+        function refresh() { applyVisibility(); }
+
+        function nextMarker(t) {
+          for (const m of markerList) { if (m.t > t + 1e-3) return m; }
+          return null;
+        }
+
+        return { rebuild, setPovVisuals, refresh, nextMarker };
+      })();
+
+      // ======================================================================
+      // MODULE: Vehicle — a moving marker: colored T/N/B arrows + letter labels.
+      //   (The wedge shape was removed — its silhouette twisted confusingly in
+      //    POV mode. T direction is given by T = v/|v|, which points along the
+      //    curve's direction of motion.)
+      // ======================================================================
+      const Vehicle = (function () {
+        // small dot at the point so you can see the marker even when the arrows
+        // are partially occluded by being aligned with the camera's forward axis.
+        const dot = new THREE.Mesh(
+          new THREE.SphereGeometry(0.05, 12, 12),
+          new THREE.MeshBasicMaterial({ color: COLORS.FG })
+        );
+        Scene.scene.add(dot);
+
+        function arrow(color, dashSize, len) {
+          len = len || 1.0;
+          const g = new THREE.Group();
+          const lineLen = len * 0.82;
+          const mat = dashSize > 0
+            ? new THREE.LineDashedMaterial({ color, dashSize, gapSize: dashSize })
+            : new THREE.LineBasicMaterial({ color });
+          const lg = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, lineLen)
+          ]);
+          const ln = new THREE.Line(lg, mat);
+          if (dashSize > 0) ln.computeLineDistances();
+          const cone = new THREE.Mesh(
+            new THREE.ConeGeometry(0.07, 0.2, 16),
+            new THREE.MeshBasicMaterial({ color })
+          );
+          cone.rotation.x = Math.PI / 2;
+          cone.position.z = len - 0.1;
+          g.add(ln); g.add(cone);
+          g.setDir = dir => {
+            g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), Vec.three(Vec.unit(dir)));
+          };
+          return g;
+        }
+
+        function glyph(text, cssColor) {
+          const cnv = document.createElement('canvas');
+          cnv.width = 128; cnv.height = 128;
+          const g = cnv.getContext('2d');
+          g.clearRect(0, 0, 128, 128);
+          g.fillStyle = cssColor;
+          g.font = 'bold 84px monospace';
+          g.textAlign = 'center'; g.textBaseline = 'middle';
+          g.fillText(text, 64, 64);
+          const tx = new THREE.CanvasTexture(cnv);
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, transparent: true }));
+          sp.scale.set(0.5, 0.5, 1);
+          return sp;
+        }
+
+        const aT = arrow(COLORS.T, 0, 1.0);
+        const aN = arrow(COLORS.N, 0.08, 0.9);
+        const aB = arrow(COLORS.B, 0.04, 0.9);
+        Scene.scene.add(aT, aN, aB);
+        const lT = glyph('T', COLORS.T_CSS);
+        const lN = glyph('N', COLORS.N_CSS);
+        const lB = glyph('B', COLORS.B_CSS);
+        Scene.scene.add(lT, lN, lB);
+
+        function update(f) {
+          const p = Vec.three(f.r);
+          const vT = Vec.three(f.T), vN = Vec.three(f.N), vB = Vec.three(f.B);
+          dot.position.copy(p);
+
+          // T = v/|v|  → points along the direction of motion
+          // N = B × T  → points toward the curvature centre
+          // B = (v×a)/|v×a|  → perpendicular to the osculating plane
+          aT.position.copy(p); aT.setDir(f.T);
+          aN.position.copy(p); aN.setDir(f.N);
+          aB.position.copy(p); aB.setDir(f.B);
+          lT.position.copy(p).add(vT.clone().multiplyScalar(1.15));
+          lN.position.copy(p).add(vN.clone().multiplyScalar(1.05));
+          lB.position.copy(p).add(vB.clone().multiplyScalar(1.05));
+        }
+
+        return { update };
+      })();
+
+      // ======================================================================
+      // MODULE: CamCtrl — free-orbit + POV "driver's seat"
+      // ======================================================================
+      const CamCtrl = (function () {
+        let az = Math.PI / 4, el = Math.PI / 6, rad = 14;
+        // POV head rotation, relative to local TNB frame (reset when entering POV)
+        let povYaw = 0, povPitch = 0;
+
+        function placeFree() {
+          Scene.cam.position.set(
+            rad * Math.cos(el) * Math.cos(az),
+            rad * Math.cos(el) * Math.sin(az),
+            rad * Math.sin(el)
+          );
+          Scene.cam.up.set(0, 0, 1);
+          Scene.cam.lookAt(0, 0, 0);
+        }
+        placeFree();
+
+        // field-of-view swaps between free-cam (narrow) and POV (wide)
+        const FOV_FREE = 70, FOV_POV = 95;
+
+        function placePov(f) {
+          const p = Vec.three(f.r);
+          const vT = Vec.three(f.T), vB = Vec.three(f.B);
+
+          // sit above and behind the vehicle (chase-cam), in the local TNB frame.
+          // back   = how far behind along -T
+          // up     = how high along +B
+          // These are tuned so the vehicle occupies the lower-center of the frame.
+          const back = vT.clone().multiplyScalar(-0.9);
+          const up = vB.clone().multiplyScalar(0.65);
+          Scene.cam.position.copy(p).add(back).add(up);
+
+          // Aim: base forward is +T; we also tilt slightly downward (toward -B)
+          // so the vehicle is visible in the lower third of the view.
+          const forward = vT.clone();
+          const downward = vB.clone().multiplyScalar(-0.25);
+          let look = forward.clone().add(downward).normalize();
+
+          // apply user's yaw/pitch relative to the local TNB frame
+          look.applyAxisAngle(vB, povYaw);
+          const rightYawed = new THREE.Vector3().crossVectors(look, vB).normalize();
+          look.applyAxisAngle(rightYawed, povPitch);
+
+          Scene.cam.up.copy(vB);
+          Scene.cam.lookAt(p.clone().add(look.multiplyScalar(3.0)));
+        }
+
+        function setFov(on) {
+          Scene.cam.fov = on ? FOV_POV : FOV_FREE;
+          Scene.cam.updateProjectionMatrix();
+        }
+
+        function resetPovLook() { povYaw = 0; povPitch = 0; }
+
+        // pointer: free-cam orbits in 'free' mode; turns the rider's head in 'pov' mode
+        let drag = false, lx = 0, ly = 0;
+        Scene.canvas.addEventListener('pointerdown', e => {
+          drag = true; lx = e.clientX; ly = e.clientY; Scene.canvas.style.cursor = 'grabbing';
+        });
+        window.addEventListener('pointerup', () => { drag = false; Scene.canvas.style.cursor = 'grab'; });
+        window.addEventListener('pointermove', e => {
+          if (!drag) return;
+          const dx = e.clientX - lx, dy = e.clientY - ly;
+          lx = e.clientX; ly = e.clientY;
+          if (S.cam === 'free') {
+            az -= dx * 0.01; el += dy * 0.01;
+            el = Math.max(-Math.PI / 2 + 0.1, Math.min(Math.PI / 2 - 0.1, el));
+            placeFree();
+          } else if (S.cam === 'pov') {
+            povYaw -= dx * 0.005;
+            povPitch -= dy * 0.005;
+            povPitch = Math.max(-Math.PI / 2 + 0.1, Math.min(Math.PI / 2 - 0.1, povPitch));
+          }
+        });
+        Scene.canvas.addEventListener('wheel', e => {
+          if (S.cam !== 'free') return;
+          e.preventDefault();
+          rad *= (1 + e.deltaY * 0.001);
+          rad = Math.max(3, Math.min(60, rad));
+          placeFree();
+        }, { passive: false });
+
+        return { placeFree, placePov, resetPovLook, setFov };
+      })();
+
+      // ======================================================================
+      // MODULE: HUD — live readouts while riding
+      // ======================================================================
+      const HUD = (function () {
+        const el = {
+          root: document.getElementById('hud'),
+          v: document.getElementById('h_v'),
+          t: document.getElementById('h_t'),
+          s: document.getElementById('h_s'),
+          k: document.getElementById('h_k'),
+          n: document.getElementById('h_n')
+        };
+        function show(on) { el.root.style.display = on ? 'block' : 'none'; }
+        function update(f) {
+          el.v.textContent = f.vmag.toFixed(2);
+          el.t.textContent = S.t.toFixed(2);
+          el.s.textContent = ArcLen.at(S.t).toFixed(2);
+          el.k.textContent = f.k.toFixed(3);
+          const nxt = Env.nextMarker(S.t);
+          el.n.textContent = nxt
+            ? 't = ' + nxt.t.toFixed(2) + '  (Δs = ' + (nxt.s - ArcLen.at(S.t)).toFixed(2) + ')'
+            : 'end of curve';
+        }
+        return { show, update };
+      })();
+
+      // ======================================================================
+      // MODULE: Plot2D — projections (x,y), (x,z), and osculating T–N plane
+      // ======================================================================
+      const Plot2D = (function () {
+        const cxy = document.getElementById('cxy');
+        const cxz = document.getElementById('cxz');
+        const ctn = document.getElementById('ctn');
+
+        function fit(c) {
+          const dpr = window.devicePixelRatio || 1;
+          c.width = Math.max(1, c.clientWidth * dpr);
+          c.height = Math.max(1, c.clientHeight * dpr);
+        }
+        function resize() { [cxy, cxz, ctn].forEach(fit); }
+
+        function arrow(ctx, sx, sy, vx, vy, label, color, dash) {
+          const len = Math.hypot(vx, vy);
+          if (len < 0.02) {
+            ctx.fillStyle = color;
+            ctx.font = 'bold 11px monospace';
+            ctx.fillText(label + '·', sx + 5, sy - 5);
+            return;
+          }
+          const ux = vx / len, uy = vy / len, L = 50;
+          const ex = sx + ux * L, ey = sy - uy * L;
+          ctx.strokeStyle = color; ctx.lineWidth = 1.8;
+          ctx.setLineDash(dash); ctx.beginPath();
+          ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+          ctx.setLineDash([]);
+          const a = Math.atan2(-uy, ux), h = 7;
+          ctx.beginPath();
+          ctx.moveTo(ex, ey); ctx.lineTo(ex - h * Math.cos(a - 0.4), ey - h * Math.sin(a - 0.4));
+          ctx.moveTo(ex, ey); ctx.lineTo(ex - h * Math.cos(a + 0.4), ey - h * Math.sin(a + 0.4));
+          ctx.stroke();
+          ctx.fillStyle = color; ctx.font = 'bold 11px monospace';
+          ctx.fillText(label, ex + 3, ey - 3);
+        }
+
+        function drawProj(cnv, c, f, ia, ib, la, lb) {
+          const dpr = window.devicePixelRatio || 1;
+          const ctx = cnv.getContext('2d');
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          const W = cnv.width / dpr, H = cnv.height / dpr;
+          ctx.clearRect(0, 0, W, H);
+
+          const N = 300, pts = [];
+          for (let i = 0; i <= N; i++) {
+            const t = c.range[0] + (c.range[1] - c.range[0]) * i / N;
+            const r = c.r(t); pts.push([r[ia], r[ib]]);
+          }
+          let mnA = Infinity, mxA = -Infinity, mnB = Infinity, mxB = -Infinity;
+          pts.forEach(p => {
+            mnA = Math.min(mnA, p[0]); mxA = Math.max(mxA, p[0]);
+            mnB = Math.min(mnB, p[1]); mxB = Math.max(mxB, p[1]);
+          });
+          const pad = 1.2; mnA -= pad; mxA += pad; mnB -= pad; mxB += pad;
+          const sc = Math.min(W / (mxA - mnA), H / (mxB - mnB));
+          const ox = (W - (mxA - mnA) * sc) / 2 - mnA * sc;
+          const oy = (H + (mxB - mnB) * sc) / 2 + mnB * sc;
+          const px = a => a * sc + ox, py = b => -b * sc + oy;
+
+          ctx.strokeStyle = COLORS.MUT_CSS; ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, py(0)); ctx.lineTo(W, py(0));
+          ctx.moveTo(px(0), 0); ctx.lineTo(px(0), H);
+          ctx.stroke();
+
+          ctx.strokeStyle = COLORS.FG_CSS; ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          pts.forEach((p, i) => i === 0
+            ? ctx.moveTo(px(p[0]), py(p[1]))
+            : ctx.lineTo(px(p[0]), py(p[1])));
+          ctx.stroke();
+
+          const cp = [f.r[ia], f.r[ib]];
+          ctx.fillStyle = COLORS.FG_CSS;
+          ctx.beginPath(); ctx.arc(px(cp[0]), py(cp[1]), 3.5, 0, Math.PI * 2); ctx.fill();
+
+          const sx = px(cp[0]), sy = py(cp[1]);
+          arrow(ctx, sx, sy, f.T[ia], f.T[ib], 'T', COLORS.T_CSS, []);
+          arrow(ctx, sx, sy, f.N[ia], f.N[ib], 'N', COLORS.N_CSS, [6, 3]);
+          arrow(ctx, sx, sy, f.B[ia], f.B[ib], 'B', COLORS.B_CSS, [2, 3]);
+
+          ctx.fillStyle = COLORS.MUT_CSS; ctx.font = '11px monospace';
+          ctx.fillText(la, W - 12, py(0) - 4);
+          ctx.fillText(lb, px(0) + 4, 12);
+        }
+
+        function drawTN(cnv, c, f) {
+          const dpr = window.devicePixelRatio || 1;
+          const ctx = cnv.getContext('2d');
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          const W = cnv.width / dpr, H = cnv.height / dpr;
+          ctx.clearRect(0, 0, W, H);
+
+          const N = 400, pts = [];
+          for (let i = 0; i <= N; i++) {
+            const t = c.range[0] + (c.range[1] - c.range[0]) * i / N;
+            const d = Vec.sub(c.r(t), f.r);
+            const a = d[0] * f.T[0] + d[1] * f.T[1] + d[2] * f.T[2];
+            const b = d[0] * f.N[0] + d[1] * f.N[1] + d[2] * f.N[2];
+            pts.push([a, b]);
+          }
+          const ext = 4;
+          const sc = Math.min(W, H) / (ext * 2);
+          const ox = W / 2, oy = H / 2;
+          const px = a => a * sc + ox, py = b => -b * sc + oy;
+
+          ctx.strokeStyle = COLORS.MUT_CSS; ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, py(0)); ctx.lineTo(W, py(0));
+          ctx.moveTo(px(0), 0); ctx.lineTo(px(0), H);
+          ctx.stroke();
+
+          ctx.strokeStyle = COLORS.FG_CSS; ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          let on = false;
+          pts.forEach(p => {
+            if (Math.abs(p[0]) < ext && Math.abs(p[1]) < ext) {
+              if (!on) { ctx.moveTo(px(p[0]), py(p[1])); on = true; }
+              else ctx.lineTo(px(p[0]), py(p[1]));
+            } else on = false;
+          });
+          ctx.stroke();
+
+          ctx.fillStyle = COLORS.FG_CSS;
+          ctx.beginPath(); ctx.arc(px(0), py(0), 3.5, 0, Math.PI * 2); ctx.fill();
+          arrow(ctx, px(0), py(0), 1, 0, 'T', COLORS.T_CSS, []);
+          arrow(ctx, px(0), py(0), 0, 1, 'N', COLORS.N_CSS, [6, 3]);
+
+          ctx.fillStyle = COLORS.MUT_CSS; ctx.font = '11px monospace';
+          ctx.fillText('T', W - 12, py(0) - 4);
+          ctx.fillText('N', px(0) + 4, 12);
+        }
+
+        function drawAll() {
+          const c = S.curve(), f = frenet(c, S.t);
+          drawProj(cxy, c, f, 0, 1, 'x', 'y');
+          drawProj(cxz, c, f, 0, 2, 'x', 'z');
+          drawTN(ctn, c, f);
+        }
+
+        return { resize, drawAll };
+      })();
+
+      // ======================================================================
+      // MODULE: MathPanel — renders formulas with KaTeX and shows live values
+      // ======================================================================
+      const MathPanel = (function () {
+        const el = {
+          root: document.getElementById('mathPanel'),
+          name: document.getElementById('mp-name'),
+          note: document.getElementById('mp-note'),
+          t: document.getElementById('mp-t'),
+          v: document.getElementById('mp-v'),
+          s: document.getElementById('mp-s'),
+          k: document.getElementById('mp-k'),
+          vT: document.getElementById('mp-vT'),
+          vN: document.getElementById('mp-vN'),
+          vB: document.getElementById('mp-vB')
+        };
+        let opened = false;
+
+        function render(tex, id) {
+          const target = document.getElementById(id);
+          if (!target) return;
+          try {
+            if (!tex) { target.textContent = ''; return; }
+            katex.render(tex, target, { throwOnError: false, displayMode: true });
+          } catch (e) { target.textContent = tex; }
+        }
+
+        function renderStatic() {
+          render("\\mathbf{T} = \\dfrac{\\mathbf{v}}{|\\mathbf{v}|}", 'eq-T');
+          render("\\mathbf{B} = \\dfrac{\\mathbf{v}\\times\\mathbf{a}}{|\\mathbf{v}\\times\\mathbf{a}|}", 'eq-B');
+          render("\\mathbf{N} = \\mathbf{B}\\times\\mathbf{T}", 'eq-N');
+          render("\\kappa = \\dfrac{|\\mathbf{v}\\times\\mathbf{a}|}{|\\mathbf{v}|^{3}}", 'eq-K');
+          render("s(t) = \\int_{t_{0}}^{t}|\\mathbf{v}(\\tau)|\\,d\\tau", 'eq-S');
+        }
+
+        function renderForCurve(c) {
+          el.name.textContent = c.label;
+          render(c.tex.r, 'eq-r');
+          render(c.tex.dr, 'eq-dr');
+          render(c.tex.ddr, 'eq-ddr');
+          el.note.textContent = c.tex.note || '';
+        }
+
+        function show(on) {
+          opened = on;
+          el.root.style.display = on ? 'block' : 'none';
+          document.getElementById('mathBackdrop').style.display = on ? 'block' : 'none';
+        }
+        function isOpen() { return opened; }
+
+        const fmt3 = v => '(' + v[0].toFixed(2) + ', ' + v[1].toFixed(2) + ', ' + v[2].toFixed(2) + ')';
+        function update(f) {
+          if (!opened) return;
+          el.t.textContent = S.t.toFixed(2);
+          el.v.textContent = f.vmag.toFixed(2);
+          el.s.textContent = ArcLen.at(S.t).toFixed(2);
+          el.k.textContent = f.k.toFixed(3);
+          el.vT.textContent = fmt3(f.T);
+          el.vN.textContent = fmt3(f.N);
+          el.vB.textContent = fmt3(f.B);
+        }
+
+        return { renderStatic, renderForCurve, show, isOpen, update };
+      })();
+
+      // ======================================================================
+      // MODULE: Controls — wires the top bar buttons to state changes
+      // ======================================================================
+      const Controls = (function () {
+        const $ = id => document.getElementById(id);
+        function setOn(id, grp) { grp.forEach(g => $(g).classList.remove('on')); $(id).classList.add('on'); }
+
+        // curve buttons generated from CURVES registry
+        const curveIds = [];
+        (function () {
+          const host = $('curveBtns');
+          CURVES.forEach((c, i) => {
+            const btn = document.createElement('button');
+            const id = 'c_' + c.key;
+            btn.id = id; btn.textContent = c.label;
+            if (i === 0) btn.classList.add('on');
+            btn.onclick = () => {
+              S.curveKey = c.key;
+              S.t = c.range[0];
+              Env.rebuild();
+              MathPanel.renderForCurve(c);
+              setOn(id, curveIds);
+            };
+            host.appendChild(btn);
+            host.appendChild(document.createTextNode(' '));
+            curveIds.push(id);
+          });
+        })();
+
+        $('m3').onclick = () => { S.mode = '3D'; $('s3').style.display = 'block'; $('s2').style.display = 'none'; setOn('m3', ['m3', 'm2']); Scene.resize(); };
+        $('m2').onclick = () => { S.mode = '2D'; $('s3').style.display = 'none'; $('s2').style.display = 'grid'; setOn('m2', ['m3', 'm2']); Plot2D.resize(); };
+        $('ve').onclick = () => { S.cam = 'free'; CamCtrl.setFov(false); CamCtrl.placeFree(); HUD.show(false); Env.setPovVisuals(false); setOn('ve', ['ve', 'vp']); };
+        $('vp').onclick = () => { S.cam = 'pov'; CamCtrl.setFov(true); CamCtrl.resetPovLook(); HUD.show(true); Env.setPovVisuals(true); setOn('vp', ['ve', 'vp']); };
+        $('pp').onclick = () => { S.playing = !S.playing; $('pp').textContent = S.playing ? 'pause' : 'play'; };
+        $('sp').oninput = e => { S.speed = parseFloat(e.target.value); };
+        $('wl').onclick = () => {
+          S.showWalls = !S.showWalls;
+          $('wl').classList.toggle('on', S.showWalls);
+          Env.refresh();
+        };
+        $('mm').onclick = () => {
+          const on = !MathPanel.isOpen();
+          MathPanel.show(on);
+          $('mm').classList.toggle('on', on);
+        };
+        function closeMath() {
+          MathPanel.show(false);
+          $('mm').classList.remove('on');
+        }
+        $('mp-close').onclick = closeMath;
+        $('mathBackdrop').onclick = closeMath;
+
+        window.addEventListener('resize', () => { Scene.resize(); Plot2D.resize(); });
+      })();
+
+      // ======================================================================
+      // MODULE: Loop — integrates t forward and delegates rendering
+      // ======================================================================
+      (function loop() {
+        Env.rebuild();
+        Scene.resize();
+        Plot2D.resize();
+        MathPanel.renderStatic();
+        MathPanel.renderForCurve(S.curve());
+
+        let last = performance.now();
+        function frame() {
+          requestAnimationFrame(frame);
+          const now = performance.now(), dt = (now - last) / 1000; last = now;
+
+          const c = S.curve();
+          if (S.playing) {
+            S.t += dt * S.speed * 0.6;
+            if (S.t > c.range[1]) S.t = c.range[0];
+          }
+
+          const f = frenet(c, S.t);
+          document.getElementById('tv').innerHTML =
+            't = ' + S.t.toFixed(2) + ' &nbsp; κ = ' + f.k.toFixed(3);
+
+          if (S.mode === '3D') {
+            Vehicle.update(f);
+            if (S.cam === 'pov') CamCtrl.placePov(f);
+            Scene.render();
+          } else {
+            Plot2D.drawAll();
+          }
+          if (S.cam === 'pov') HUD.update(f);
+          MathPanel.update(f);
+        }
+        frame();
+      })();
+    })();
+  </script>
+</body>
+
+</html>
